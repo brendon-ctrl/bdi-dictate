@@ -605,7 +605,9 @@ fn default_autostart_enabled() -> bool {
 }
 
 fn default_update_checks_enabled() -> bool {
-    true
+    // BDI Dictate: no update checks. New versions come from our own GitHub
+    // releases, installed by hand.
+    false
 }
 
 fn default_show_whats_new_on_update() -> bool {
@@ -725,66 +727,17 @@ fn default_show_tray_icon() -> bool {
 }
 
 fn default_post_process_provider_id() -> String {
-    "openai".to_string()
+    // BDI Dictate is local-only: no cloud AI providers.
+    "custom".to_string()
 }
 
 fn default_post_process_providers() -> Vec<PostProcessProvider> {
-    let mut providers = vec![
-        PostProcessProvider {
-            id: "openai".to_string(),
-            label: "OpenAI".to_string(),
-            base_url: "https://api.openai.com/v1".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: true,
-            api_format: PostProcessApiFormat::OpenAi,
-        },
-        PostProcessProvider {
-            id: "zai".to_string(),
-            label: "Z.AI".to_string(),
-            base_url: "https://api.z.ai/api/paas/v4".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: true,
-            api_format: PostProcessApiFormat::OpenAi,
-        },
-        PostProcessProvider {
-            id: "openrouter".to_string(),
-            label: "OpenRouter".to_string(),
-            base_url: "https://openrouter.ai/api/v1".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: true,
-            api_format: PostProcessApiFormat::OpenAi,
-        },
-        PostProcessProvider {
-            id: "anthropic".to_string(),
-            label: "Anthropic".to_string(),
-            base_url: "https://api.anthropic.com/v1".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: false,
-            api_format: PostProcessApiFormat::Anthropic,
-        },
-        PostProcessProvider {
-            id: "groq".to_string(),
-            label: "Groq".to_string(),
-            base_url: "https://api.groq.com/openai/v1".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: false,
-            api_format: PostProcessApiFormat::OpenAi,
-        },
-        PostProcessProvider {
-            id: "cerebras".to_string(),
-            label: "Cerebras".to_string(),
-            base_url: "https://api.cerebras.ai/v1".to_string(),
-            allow_base_url_edit: false,
-            models_endpoint: Some("/models".to_string()),
-            supports_structured_output: true,
-            api_format: PostProcessApiFormat::OpenAi,
-        },
-    ];
+    // BDI Dictate: cloud providers (OpenAI, Z.AI, OpenRouter, Anthropic, Groq,
+    // Cerebras, AWS Bedrock) are removed. Only on-device Apple Intelligence and
+    // a custom server on this machine or the local network remain, and
+    // llm_client refuses any other host.
+    #[allow(unused_mut)]
+    let mut providers: Vec<PostProcessProvider> = Vec::new();
 
     // Note: We always include Apple Intelligence on macOS ARM64 without checking availability
     // at startup. The availability check is deferred to when the user actually tries to use it
@@ -802,17 +755,6 @@ fn default_post_process_providers() -> Vec<PostProcessProvider> {
             api_format: PostProcessApiFormat::OpenAi,
         });
     }
-
-    // AWS Bedrock via Mantle (OpenAI-compatible endpoint)
-    providers.push(PostProcessProvider {
-        id: "bedrock_mantle".to_string(),
-        label: "AWS Bedrock (Mantle)".to_string(),
-        base_url: "https://bedrock-mantle.us-east-1.api.aws/v1".to_string(),
-        allow_base_url_edit: false,
-        models_endpoint: Some("/models".to_string()),
-        supports_structured_output: true,
-        api_format: PostProcessApiFormat::OpenAi,
-    });
 
     // Custom provider always comes last
     providers.push(PostProcessProvider {
@@ -889,6 +831,22 @@ fn default_typing_tool() -> TypingTool {
 
 fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
     let mut changed = false;
+    // BDI Dictate: forget any provider that is no longer offered (the cloud ones).
+    let offered: Vec<String> = default_post_process_providers()
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    let before = settings.post_process_providers.len();
+    settings
+        .post_process_providers
+        .retain(|p| offered.contains(&p.id));
+    if settings.post_process_providers.len() != before {
+        changed = true;
+    }
+    if !offered.contains(&settings.post_process_provider_id) {
+        settings.post_process_provider_id = default_post_process_provider_id();
+        changed = true;
+    }
     for provider in default_post_process_providers() {
         // Use match to do a single lookup - either sync existing or add new
         match settings
@@ -957,10 +915,12 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
 pub fn get_default_settings() -> AppSettings {
+    // BDI Dictate: hold Right Ctrl on Windows (Windows can't see the fn key),
+    // hold fn on the Mac.
     #[cfg(target_os = "windows")]
-    let default_shortcut = "ctrl+space";
+    let default_shortcut = "ctrl_right";
     #[cfg(target_os = "macos")]
-    let default_shortcut = "option+space";
+    let default_shortcut = "fn";
     #[cfg(target_os = "linux")]
     let default_shortcut = "ctrl+alt+space";
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -2095,22 +2055,28 @@ mod tests {
     }
 
     #[test]
-    fn post_process_defaults_sync_builtin_api_format_but_keep_custom() {
+    fn post_process_defaults_keep_custom_and_drop_cloud_providers() {
         let mut settings = get_default_settings();
         for provider in settings.post_process_providers.iter_mut() {
-            match provider.id.as_str() {
-                // Settings saved before the built-in provider moved to Messages
-                "anthropic" => provider.api_format = PostProcessApiFormat::OpenAi,
-                "custom" => provider.api_format = PostProcessApiFormat::Anthropic,
-                _ => {}
+            if provider.id == "custom" {
+                provider.api_format = PostProcessApiFormat::Anthropic;
             }
         }
+        // A settings file from upstream Handy still lists a cloud provider.
+        let mut cloud = settings.post_process_provider("custom").unwrap().clone();
+        cloud.id = "openai".to_string();
+        cloud.base_url = "https://api.openai.com/v1".to_string();
+        settings.post_process_providers.push(cloud);
+        settings.post_process_provider_id = "openai".to_string();
 
         assert!(ensure_post_process_defaults(&mut settings));
 
-        let format_of = |id: &str| settings.post_process_provider(id).unwrap().api_format;
-        assert_eq!(format_of("anthropic"), PostProcessApiFormat::Anthropic);
-        assert_eq!(format_of("custom"), PostProcessApiFormat::Anthropic);
+        assert!(settings.post_process_provider("openai").is_none());
+        assert_eq!(settings.post_process_provider_id, "custom");
+        assert_eq!(
+            settings.post_process_provider("custom").unwrap().api_format,
+            PostProcessApiFormat::Anthropic
+        );
     }
 
     #[test]

@@ -187,13 +187,10 @@ fn build_headers(provider: &PostProcessProvider, api_key: &str) -> Result<Header
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     headers.insert(
         REFERER,
-        HeaderValue::from_static("https://github.com/cjpais/Handy"),
+        HeaderValue::from_static("https://github.com/brendon-ctrl"),
     );
-    headers.insert(
-        USER_AGENT,
-        HeaderValue::from_static("Handy/1.0 (+https://github.com/cjpais/Handy)"),
-    );
-    headers.insert("X-Title", HeaderValue::from_static("Handy"));
+    headers.insert(USER_AGENT, HeaderValue::from_static("BDI-Dictate/1.0"));
+    headers.insert("X-Title", HeaderValue::from_static("BDI Dictate"));
 
     // Provider-specific auth headers
     if !api_key.is_empty() {
@@ -280,7 +277,52 @@ fn shared_client(base_url: &str) -> Result<&'static reqwest::Client, String> {
 }
 
 /// Create an HTTP client with provider-specific headers
+/// BDI Dictate is local-only: AI post-processing may only reach this machine
+/// or the local network (private IPv4 ranges, Tailscale's 100.64.0.0/10,
+/// IPv6 unique-local and link-local, single-label hosts, and `.local`, `.lan`,
+/// `.home.arpa` and `.ts.net` names). Anything else is refused.
+fn is_local_network(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                let o = v4.octets();
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || (o[0] == 100 && (64..=127).contains(&o[1]))
+            }
+            std::net::IpAddr::V6(v6) => {
+                let first = v6.segments()[0];
+                v6.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+            }
+        };
+    }
+    !host.contains('.')
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".lan")
+        || host.ends_with(".home.arpa")
+        || host.ends_with(".ts.net")
+}
+
 fn create_client(provider: &PostProcessProvider, api_key: &str) -> Result<ProviderClient, String> {
+    if !is_local_network(&provider.base_url) {
+        return Err(format!(
+            "BDI Dictate only talks to AI servers on this computer or the local network; {} is not one",
+            sanitized_url_for_log(&provider.base_url)
+        ));
+    }
     Ok(ProviderClient {
         client: shared_client(&provider.base_url)?,
         headers: build_headers(provider, api_key)?,
@@ -815,6 +857,34 @@ mod tests {
     fn log_url_sanitization_removes_credentials_and_tokens() {
         let url = "https://user:password@example.com/v1/models?api_key=secret#private";
         assert_eq!(sanitized_url_for_log(url), "https://example.com/v1/models");
+    }
+
+    #[test]
+    fn only_local_network_hosts_are_allowed() {
+        for url in [
+            "http://localhost:11434/v1",
+            "http://127.0.0.1:8080/v1",
+            "http://[::1]:8080/v1",
+            "http://192.168.1.5:8080/v1",
+            "http://10.0.0.2/v1",
+            "http://172.20.1.1/v1",
+            "http://100.72.76.49:8000/v1",
+            "http://ai-box:8000/v1",
+            "http://ai-box.local/v1",
+            "https://ai-box.tail1234.ts.net/v1",
+        ] {
+            assert!(is_local_network(url), "{url} should be allowed");
+        }
+        for url in [
+            "https://api.openai.com/v1",
+            "https://api.anthropic.com/v1",
+            "https://openrouter.ai/api/v1",
+            "http://8.8.8.8/v1",
+            "http://localhost.example.com/v1",
+            "not a url",
+        ] {
+            assert!(!is_local_network(url), "{url} should be refused");
+        }
     }
 
     #[test]
