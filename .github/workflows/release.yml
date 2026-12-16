@@ -58,10 +58,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: "macos-latest" # Apple Silicon (M1 and later)
+          - platform: "macos-15-intel" # Apple Silicon (M1 and later), cross-built: the arm64 runners were out of capacity
             args: "--target aarch64-apple-darwin"
             target: "aarch64-apple-darwin"
-          - platform: "macos-latest" # Intel Macs
+          - platform: "macos-15-intel" # Intel Macs
             args: "--target x86_64-apple-darwin"
             target: "x86_64-apple-darwin"
           - platform: "windows-latest"
