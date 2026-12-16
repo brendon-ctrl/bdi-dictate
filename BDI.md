@@ -36,11 +36,15 @@ v3 Turbo**. Both use about 1-2 GB of RAM while loaded.
 1. Bump `version` in `src-tauri/tauri.conf.json` (and `package.json`, `src-tauri/Cargo.toml`).
 2. GitHub → **Actions** → **Release** → **Run workflow** on `main`.
 3. About 30-40 minutes later the release appears under **Releases** with:
-   - `bdi-dictate_<ver>_aarch64.dmg` — Apple Silicon Macs, signed and notarized
-   - `bdi-dictate_<ver>_x64.dmg` — Intel Macs, signed and notarized
+   - `bdi-dictate_<ver>_aarch64.dmg` — Apple Silicon Macs, unsigned (first open: System Settings → Privacy & Security → Open Anyway)
+   - `bdi-dictate_<ver>_x64.dmg` — Intel Macs, unsigned (first open: System Settings → Privacy & Security → Open Anyway)
    - `bdi-dictate_<ver>_x64-setup.exe` — Windows, unsigned (SmartScreen: More info → Run anyway)
 
-## Mac signing secrets
+## Mac signing secrets (optional, not set up)
+
+The builds are unsigned on purpose (internal use, Brendon 2026-12-16). To sign and notarize the Mac
+builds later, set `sign-binaries` in `.github/workflows/release.yml` back to
+`${{ contains(matrix.platform, 'macos') }}` and add these secrets.
 
 Repo → Settings → Secrets and variables → Actions → New repository secret:
 

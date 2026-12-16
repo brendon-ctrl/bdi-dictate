@@ -1,13 +1,10 @@
 name: "Release"
 
 # BDI Dictate release: Actions -> Release -> Run workflow.
-# Builds a signed + notarized Mac app (Apple Silicon and Intel) and an unsigned
-# Windows installer, attaches them to a GitHub release named after the version
+# Builds unsigned Mac apps (Apple Silicon and Intel) and an unsigned Windows
+# installer, attaches them to a GitHub release named after the version
 # in src-tauri/tauri.conf.json, and publishes it.
-#
-# Mac signing needs these repository secrets (Settings -> Secrets and
-# variables -> Actions): APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD,
-# KEYCHAIN_PASSWORD, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID. See BDI.md.
+# Signing is off (internal use). BDI.md says how to turn on Mac signing.
 on: workflow_dispatch
 
 jobs:
@@ -44,7 +41,7 @@ jobs:
               draft: true,
               prerelease: false,
               body: [
-                "**Mac:** download the `.dmg` for your Mac (`aarch64` = Apple Silicon M1 and later, `x64` = Intel), open it and drag BDI Dictate to Applications.",
+                "**Mac:** download the `.dmg` for your Mac (`aarch64` = Apple Silicon M1 and later, `x64` = Intel), open it and drag BDI Dictate to Applications. The first time, macOS blocks it as from an unidentified developer: open System Settings → Privacy & Security and click **Open Anyway**.",
                 "",
                 "**Windows:** download the `-setup.exe`. Windows SmartScreen will say it is from an unknown publisher: click **More info**, then **Run anyway**.",
                 "",
@@ -76,8 +73,10 @@ jobs:
       platform: ${{ matrix.platform }}
       target: ${{ matrix.target }}
       build-args: ${{ matrix.args }}
-      # Only the Mac builds are signed (and notarized). Windows stays unsigned.
-      sign-binaries: ${{ contains(matrix.platform, 'macos') }}
+      # Internal use only (Brendon, 2026-12-16): nothing is signed or notarized.
+      # Set this to ${{ contains(matrix.platform, 'macos') }} and add the Mac
+      # secrets in BDI.md to sign and notarize the Mac builds later.
+      sign-binaries: false
       asset-prefix: "bdi-dictate"
       upload-artifacts: false
       release-id: ${{ needs.create-release.outputs.release-id }}
