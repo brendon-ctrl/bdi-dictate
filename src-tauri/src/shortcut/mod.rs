@@ -1001,7 +1001,9 @@ pub fn change_paste_method_setting(app: AppHandle, method: String) -> Result<(),
         "none" => PasteMethod::None,
         "shift_insert" => PasteMethod::ShiftInsert,
         "ctrl_shift_v" => PasteMethod::CtrlShiftV,
-        "external_script" => PasteMethod::ExternalScript,
+        // BDI Dictate: running an arbitrary script with every dictation is
+        // only offered on Linux (where some desktops need it), never on Mac or Windows.
+        "external_script" if cfg!(target_os = "linux") => PasteMethod::ExternalScript,
         other => {
             warn!("Invalid paste method '{}', defaulting to ctrl_v", other);
             PasteMethod::CtrlV
@@ -1052,6 +1054,9 @@ pub fn change_external_script_path_setting(
     app: AppHandle,
     path: Option<String>,
 ) -> Result<(), String> {
+    if !cfg!(target_os = "linux") {
+        return Err("External paste scripts are disabled in BDI Dictate".to_string());
+    }
     let mut settings = settings::get_settings(&app);
     settings.external_script_path = path;
     settings::write_settings(&app, settings);

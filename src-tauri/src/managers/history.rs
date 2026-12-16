@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::fs;
 use std::path::PathBuf;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 use crate::language_detection::{LanguageDecision, LanguageSource};
@@ -108,6 +108,15 @@ impl HistoryManager {
         if !recordings_dir.exists() {
             fs::create_dir_all(&recordings_dir)?;
             debug!("Created recordings directory: {:?}", recordings_dir);
+        }
+
+        // BDI Dictate: the webview may only load files from the recordings
+        // folder through the asset protocol (upstream allowed every file on disk).
+        if let Err(e) = app_handle
+            .asset_protocol_scope()
+            .allow_directory(&recordings_dir, true)
+        {
+            warn!("Could not allow the recordings folder for playback: {e}");
         }
 
         let manager = Self {

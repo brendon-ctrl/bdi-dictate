@@ -994,6 +994,9 @@ fn paste_as_configured(
             )?
         }
         PasteMethod::ExternalScript => {
+            if !cfg!(target_os = "linux") {
+                return Err("External paste scripts are disabled in BDI Dictate".to_string());
+            }
             let script_path = settings
                 .external_script_path
                 .as_ref()

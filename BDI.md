@@ -16,6 +16,15 @@ dictation for Mac and Windows that transcribes on the computer itself.
   (`src-tauri/src/llm_client.rs`, `is_local_network`). Anything else is refused.
 - **No update checks:** the updater plugin is off, so the app never offers upstream Handy's
   releases. New versions come from this repo's Releases page.
+- **Security clean-up (2026-12-16):**
+  - The upstream "transcription hook" is removed (any executable placed in the app data folder
+    was run on, and could read or rewrite, every dictation).
+  - The "external script" paste method is refused on Mac and Windows (it ran a configurable
+    program with each dictation's text).
+  - The webview can no longer read any file on disk: the asset protocol is limited to the
+    recordings folder, and a Content Security Policy blocks remote scripts, frames and
+    connections.
+  - Nix packaging, the upstream RPM signing key, funding and issue templates are removed.
 - **No telemetry:** Handy has none. The only other network use is downloading a speech model
   you pick (from Handy's model host, `blob.handy.computer`).
 
